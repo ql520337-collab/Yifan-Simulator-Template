@@ -1,0 +1,11 @@
+-- 1. 给现有的奖池加上“总数(total)”列，并把当前数量设为初始总数
+ALTER TABLE prizes ADD COLUMN IF NOT EXISTS total int4;
+UPDATE prizes SET total = remain WHERE total IS NULL;
+
+-- 2. 建一个“排队叫号机”表，用来锁机和记录抽数
+CREATE TABLE IF NOT EXISTS game_state (
+    id int primary key default 1,
+    current_player text,
+    draws_left int default 0
+);
+INSERT INTO game_state (id, current_player, draws_left) VALUES (1, null, 0) ON CONFLICT DO NOTHING;

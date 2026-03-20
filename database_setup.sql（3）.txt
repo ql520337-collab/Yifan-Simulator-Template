@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS game_state;
+CREATE TABLE game_state (
+    id int primary key default 1,
+    current_player text,
+    draws_left int default 0,
+    queue jsonb default '[]'::jsonb,
+    turn_start_time bigint default 0
+);
+INSERT INTO game_state (id, current_player, draws_left, queue, turn_start_time) VALUES (1, null, 0, '[]'::jsonb, 0);

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>一番赏模拟器</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0"></script>
+    <style>
+        /* --- 1. 全局样式 --- */
+        :root {
+            --hsr-deep-blue: #161a3c;
+            --hsr-gold: #ffcc00;
+            --hsr-red: #d81b60;
+            --hsr-pink: #fce4ec;
+            --hsr-card-bg: #fff;
+            --hsr-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            text-align: center;
+            padding: 10px;
+            margin: 0;
+            background-color: var(--hsr-pink);
+            background-image: linear-gradient(135deg, var(--hsr-pink) 0%, #fff 100%);
+            padding-bottom: 70px;
+        }
+
+        h1 {
+            color: var(--hsr-red);
+            font-size: 26px;
+            margin-top: 25px;
+            margin-bottom: 15px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+            position: relative;
+            display: inline-block;
+        }
+
+        /* --- 2. 界面控制面板 --- */
+        #control-panel {
+            background: var(--hsr-card-bg);
+            padding: 20px;
+            border-radius: 20px;
+            margin: 15px auto;
+            max-width: 420px;
+            box-shadow: var(--hsr-shadow);
+            position: relative;
+            border: 1px solid #f8bbd0;
+        }
+
+        .refresh-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(0,0,0,0.05);
+            color: #666;
+            border: none;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .refresh-btn:hover { background-color: rgba(0,0,0,0.1); }
+
+        #status-text {
+            font-size: 18px;
+            color: #333;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .vip-badge {
+            display: none;
+            background: linear-gradient(45deg, var(--hsr-gold), #ff8c00);
+            color: white;
+            padding: 3px 12px;
+            border-radius: 15px;
+            font-size: 13px;
+            vertical-align: middle;
+            margin-left: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .btn {
+            padding: 12px 20px;
+            font-size: 17px;
+            font-weight: bold;
+            background: var(--hsr-red);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            margin-bottom: 12px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+        }
+        .btn:disabled { background: #ccc; cursor: not-allowed; box-shadow: none;}
+        .btn:active:not(:disabled) { transform: scale(0.97); }
+
+        .btn-blue { background: #2196f3; }
+        .btn-blue:hover { background: #1976d2; }
+        .btn-orange { background: var(--hsr-gold); color: #fff; font-size: 19px; padding: 18px; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); }
+        .btn-orange:hover { background: #ffaa00; }
+        .btn-green { background: #4caf50; }
+        .btn-green:hover { background: #388e3c; }
+        .btn-gray { background: #9e9e9e; }
+        .btn-gray:hover { background: #757575; }
+        .btn-red { background: #f44336; }
+        .btn-red:hover { background: #d32f2f; }
+        .btn-vip { background: linear-gradient(45deg, var(--hsr-gold), #ff8c00); color: white; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); }
+
+        .input-group { display: flex; gap: 12px; margin-bottom: 12px; }
+        .input-group input { flex: 1; border-radius: 25px; border: 2px solid #ccc; padding: 10px 18px; font-size: 17px; text-align: center; outline: none; transition: border-color 0.2s; }
+        .input-group input:focus { border-color: var(--hsr-deep-blue); }
+
+        /* --- 3. 头部横幅与奖品网格 --- */
+        .header-banner {
+            width: 100%;
+            max-width: 600px;
+            height: auto;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: var(--hsr-shadow);
+        }
+
+        /* ✨ 关键修改：手机端强制一行两个 ✨ */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr); /* 手机端绝对保证一行两个 */
+            gap: 12px;
+            margin-top: 20px;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* 电脑大屏幕时自动铺开，不浪费空间 */
+        @media (min-width: 600px) {
+            .grid {
+                grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            }
+        }
+
+        /* ✨ 关键修改：上图下字卡片布局 ✨ */
+        .prize-grid-item {
+            background: var(--hsr-card-bg);
+            border: 2px solid #f8bbd0;
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column; /* 改为上下排列 */
+            align-items: center;    /* 整体居中 */
+            transition: all 0.3s ease;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.05);
+        }
+        .prize-grid-item:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+        }
+
+        /* 图片容器：强制正方形 */
+        .item-image-container {
+            width: 100%;
+            aspect-ratio: 1 / 1; /* 正方形黑魔法 */
+            background-color: #fff; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-bottom: 1px solid #fce4ec; /* 底部分界线 */
+            padding: 8px; /* 给图片一点呼吸空间 */
+            box-sizing: border-box;
+        }
+
+        .item-image-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* ✨ 核心魔法：保持比例完整显示，绝不裁切 ✨ */
+        }
+
+        /* 卡片底部文字区域 */
+        .item-details {
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center; /* 文字全部居中 */
+            text-align: center;
+            flex-grow: 1;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .item-prize-name {
+            font-size: 14px; /* 稍微调小一点适应手机 */
+            font-weight: bold;
+            color: #333;
+            margin: 0;
+            line-height: 1.3;
+            word-wrap: break-word;
+            margin-bottom: 6px;
+        }
+
+        .item-counts {
+            font-size: 13px;
+            color: #555;
+            margin: 0;
+            margin-bottom: 4px;
+        }
+        .item-counts b {
+            font-size: 16px;
+            color: var(--hsr-deep-blue);
+        }
+
+        .item-probability {
+            font-size: 12px;
+            color: #888;
+            font-weight: bold;
+            margin: 0;
+            background: #f5f5f5;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+        
+        .tier-abc .item-probability { color: var(--hsr-gold); background: #fffde7; }
+        .tier-abc { border-color: var(--hsr-gold); }
+        .tier-last .item-probability { color: white; background: #9c27b0; }
+        .tier-last { border-color: #9c27b0; }
+        .item-sold-out { opacity: 0.4; filter: grayscale(50%); }
+
+        /* --- 4. 战利品全图鉴 --- */
+        details { background: var(--hsr-card-bg); border: 2px dashed #ffb74d; border-radius: 12px; padding: 15px; margin: 20px auto; max-width: 450px; text-align: left; box-shadow: var(--hsr-shadow); }
+        summary { font-weight: bold; color: #ef6c00; cursor: pointer; font-size: 17px; outline: none; display: flex; justify-content: space-between; align-items: center; }
+        summary::after { content: '▼'; font-size: 14px; transition: transform 0.3s; }
+        details[open] summary::after { transform: rotate(180deg); }
+        #harvest-list { list-style: none; padding: 0; margin-top: 15px; max-height: 350px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .achieve-item { display: flex; justify-content: space-between; padding: 10px 14px; background: #f5f5f5; border-radius: 10px; font-size: 14px; color: #999; transition: background-color 0.2s; }
+        .achieve-item.unlocked { background: #fff3f8; color: var(--hsr-red); font-weight: bold; border: 1px solid #f8bbd0; position: relative; }
+        
+        /* --- 5. HTML 弹窗 --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(5px); visibility: hidden; opacity: 0; transition: visibility 0s, opacity 0.3s ease; }
+        .modal-overlay.active { visibility: visible; opacity: 1; }
+        .custom-modal { background: var(--hsr-deep-blue); color: white; padding: 25px; border-radius: 15px; width: 85%; max-width: 380px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 2px solid var(--hsr-gold); transform: scale(0.8); transition: transform 0.3s ease; }
+        .modal-overlay.active .custom-modal { transform: scale(1); }
+        #rule-modal .custom-modal { background: white; color: #333; text-align: left; border-color: #f8bbd0; }
+        .custom-modal h2 { color: var(--hsr-gold); margin-top: 0; margin-bottom: 20px; font-size: 24px; }
+        #rule-modal .custom-modal h2 { color: var(--hsr-red); text-align: center;}
+        
+        /* 弹窗里的图片同样修改为 contain */
+        .modal-prize-image { width: 140px; height: 140px; object-fit: contain; background: white; border-radius: 10px; margin-bottom: 15px; display: block; margin-left: auto; margin-right: auto; padding: 5px; }
+        
+        #style-choices-list { list-style: none; padding: 0; margin-top: 15px; text-align: center; max-height: 300px; overflow-y: auto; }
+        .choice-btn { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); border-radius: 15px; padding: 12px; font-size: 15px; width: 100%; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .choice-btn:hover { background: rgba(255,255,255,0.2); }
+        .choice-btn b { color: var(--hsr-gold); font-size: 16px; margin-left: 5px;}
+        #congrat-modal .modal-prize-image { width: 160px; height: 160px; box-shadow: 0 0 20px rgba(255, 204, 0, 0.5); }
+        #congrat-modal h2 { text-shadow: 0 0 10px rgba(255, 204, 0, 0.7); }
+
+    </style>
+</head>
+<body>
+
+    <div id="modal-overlay" class="modal-overlay">
+        <div id="rule-modal" class="custom-modal" style="display:none;">
+            <h2>📜 須知</h2>
+            <p>1. 本製作僅供同好娛樂，非實物獎品。如果侵權會刪除。</p>
+            <p>2. 本製作功能除模仿一番賞外做了部分改动，欢迎提议。</p>
+            <p>3. 本程序为开源代码，由 <span class="highlight">ql520337-collab</span> 和 <span class="highlight">Gemini</span> 共同制作开发 ✨</p>
+            <button class="btn" style="margin-top: 25px;" onclick="closeModal()">確認了解，進入遊戲！</button>
+        </div>
+
+        <div id="congrat-modal" class="custom-modal" style="display:none;">
+            <h2>🎊 恭喜抽中！</h2>
+            <img id="congrat-prize-image" class="modal-prize-image" src="" alt="奖品图">
+            <p id="congrat-message" style="font-size: 18px; line-height: 1.5;"></p>
+            <button class="btn btn-gold" style="margin-top: 25px; color: var(--hsr-deep-blue); background: var(--hsr-gold);" onclick="closeModal()">好耶！確認</button>
+        </div>
+
+        <div id="choice-modal" class="custom-modal" style="display:none;">
+            <h2>🖐️ 請翻牌子～</h2>
+            <img id="choice-prize-image" class="modal-prize-image" src="" alt="奖品大类图">
+            <p id="choice-message" style="font-size: 16px; line-height: 1.4; margin-bottom: 10px;"></p>
+            <ul id="style-choices-list"></ul>
+            <button class="btn btn-gray" style="margin-top: 20px; font-size: 15px;" onclick="cancelDrawAction()">放弃選擇，作废本次</button>
+        </div>
+        
+        <div id="loading-modal" class="custom-modal" style="display:none; width:auto; text-align:center;">
+             <p style="font-size: 18px; margin:0;">正在連線大箱子... ⏳</p>
+        </div>
+    </div>
+
+    <img src="img/banner.jpg" class="header-banner" alt="一番赏海报">
+
+    <h1>✨ 坑内专属一番赏 <span id="vip-badge" class="vip-badge">VIP包厢</span> ✨</h1>
+    
+    <div id="control-panel">
+        <button class="refresh-btn" onclick="manualRefresh()">🔄 刷新</button>
+        <div id="status-text">连线中...</div>
+        <div id="action-area"><button class="btn" disabled>加载中...</button></div>
+    </div>
+
+    <details id="harvest-box">
+        <summary>🛍️ 戰利品全成就圖鑑 (<span id="harvest-count">0</span> / <span id="total-styles-count">0</span>)</summary>
+        <ul id="harvest-list"><li style="text-align:center; color:#aaa;">加载中...</li></ul>
+    </details>
+
+    <div class="grid" id="prize-grid"></div>
+
+    <script>
+        // ===========================
+        //       🌟 核心逻辑与API       
+        // ===========================
+
+        // ⚠️ 请在这里重新填入你的两把钥匙！
+        const SUPABASE_URL = '填入你的Project_URL';
+        const SUPABASE_ANON_KEY = '填入你的anon_key';
+        const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let myUserId = localStorage.getItem('kuji_my_uid');
+        if (!myUserId) {
+            myUserId = Math.random().toString(36).substring(2, 9);
+            localStorage.setItem('kuji_my_uid', myUserId);
+        }
+
+        const TIME_LIMIT_MS = 3 * 60 * 1000; 
+        
+        let prizesData = [];
+        let gameState = { current_player: null, draws_left: 0, queue: [], turn_start_time: 0 };
+        let isProcessing = false; 
+        let totalRegularRemain = 0;
+        let myHarvest = []; 
+        let isVipMode = false;
+
+        function triggerConfetti() {
+             confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+        }
+        
+        const overlay = document.getElementById('modal-overlay');
+
+        window.addEventListener('load', () => {
+            showModal('rule-modal');
+        });
+
+        function showModal(modalId) {
+            overlay.classList.add('active'); 
+            document.querySelectorAll('.custom-modal').forEach(m => m.style.display = 'none');
+            document.getElementById(modalId).style.display = 'block';
+        }
+
+        function closeModal() {
+            overlay.classList.remove('active'); 
+            document.querySelectorAll('.custom-modal').forEach(m => m.style.display = 'none');
+        }
+
+        function showCongratModal(winnerItem, finalStyle, type, isLastDraw) {
+            triggerConfetti(); 
+
+            const image = document.getElementById('congrat-prize-image');
+            const message = document.getElementById('congrat-message');
+            
+            image.src = `img/${winnerItem.prize_name}.jpg`;
+            image.onerror = function() { this.src = 'img/banner.jpg'; };
+
+            let prefixMsg = type === 'specific' ? `撕开了第 ${document.getElementById('ticket-input').value} 張票...\n\n` : '';
+            if (isLastDraw) {
+                message.innerHTML = `${prefixMsg}震驚全場！！！<br><br>你抽中了<br>【<b style="color:var(--hsr-gold);">${winnerItem.prize_name}</b>】<br> - ${finalStyle}<br><br>並且打穿了箱子，直接帶走【<b style="color:#9c27b0;">Last赏</b>】！`;
+            } else {
+                message.innerHTML = `${prefixMsg}恭喜抽中<br>【<b style="color:var(--hsr-gold);">${winnerItem.prize_name}</b>】<br> - ${finalStyle}`;
+            }
+            showModal('congrat-modal');
+        }
+
+        function showChoiceModal(winnerItem, choices) {
+            const image = document.getElementById('choice-prize-image');
+            const message = document.getElementById('choice-message');
+            const list = document.getElementById('style-choices-list');
+            
+            image.src = `img/${winnerItem.prize_name}.jpg`;
+            image.onerror = function() { this.src = 'img/banner.jpg'; };
+
+            message.innerHTML = `恭喜抽中 <b>${winnerItem.prize_name}</b>！<br>這是自選賞，請点击想選的款式：`;
+            
+            list.innerHTML = ''; 
+            choices.forEach((c, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn';
+                btn.innerHTML = `<span>[编号${idx + 1}] 选择: <b>${c.style || '标准款'}</b></span><span>(余${c.remain})</span>`;
+                btn.onclick = () => selectStyleChoice(c.id, c.style || '标准款'); 
+                list.appendChild(btn);
+            });
+            showModal('choice-modal');
+        }
+        
+        function cancelDrawAction() {
+             closeModal();
+             isProcessing = false;
+             alert("放弃選擇，作废本次（不扣库存）");
+        }
+
+        async function fetchData() {
+            if (isVipMode) return; 
+            const [prizesRes, stateRes] = await Promise.all([
+                db.from('prizes').select('*'),
+                db.from('game_state').select('*').eq('id', 1).single()
+            ]);
+            if (prizesRes.data) prizesData = prizesRes.data;
+            if (stateRes.data) gameState = stateRes.data;
+            updateUI();
+        }
+
+        function setupRealtime() {
+            db.channel('public:prizes').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'prizes' }, payload => {
+                // ✨ 修复 1：绝对隔离！如果在 VIP 包厢，外界大喇叭怎么喊我都不听
+                if (isVipMode) return; 
+                const index = prizesData.findIndex(p => p.id === payload.new.id);
+                if(index !== -1) prizesData[index] = payload.new;
+                updateUI();
+            }).subscribe();
+
+            db.channel('public:game_state').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'game_state' }, payload => {
+                // ✨ 修复 1：绝对隔离！
+                if (isVipMode) return;
+                gameState = payload.new;
+                updateUI();
+            }).subscribe();
+        }
+
+        async function manualRefresh() {
+            if (isVipMode) { alert("VIP包厢是单机模式，无需刷新哦！"); return; }
+            document.getElementById('status-text').innerText = "手动同步中...";
+            await fetchData();
+        }
+
+        setInterval(updateUI, 1000);
+
+        function updateUI() {
+            renderPrizesGrid(); 
+            renderControlPanel();
+            renderHarvest();
+        }
+
+        function renderHarvest() {
+            const list = document.getElementById('harvest-list');
+            let allStylesMap = {};
+            prizesData.forEach(p => {
+                let name = `${p.prize_name} - ${p.style || '标准款'}`;
+                allStylesMap[name] = 0; 
+            });
+
+            myHarvest.forEach(h => {
+                if(allStylesMap[h] !== undefined) allStylesMap[h]++;
+                else allStylesMap[h] = 1; 
+            });
+
+            const totalStyles = Object.keys(allStylesMap).length;
+            const unlockedStyles = Object.keys(allStylesMap).filter(k => allStylesMap[k] > 0).length;
+            
+            document.getElementById('harvest-count').innerText = unlockedStyles;
+            document.getElementById('total-styles-count').innerText = totalStyles;
+
+            let html = '';
+            Object.keys(allStylesMap).sort().forEach(itemName => {
+                const count = allStylesMap[itemName];
+                const isUnlocked = count > 0;
+                const className = isUnlocked ? 'achieve-item unlocked' : 'achieve-item';
+                const icon = isUnlocked ? '✨' : '🔒';
+                html += `<li class="${className}"><span>${icon} ${itemName}</span> <span>(${count}/1)</span></li>`;
+            });
+            list.innerHTML = html;
+        }
+
+        function renderPrizesGrid() {
+            const grid = document.getElementById('prize-grid');
+            grid.innerHTML = '';
+            const summary = {};
+            totalRegularRemain = 0;
+
+            prizesData.forEach(item => {
+                if (!summary[item.prize_name]) summary[item.prize_name] = { remain: 0, total: 0 };
+                summary[item.prize_name].remain += item.remain;
+                summary[item.prize_name].total += item.total;
+                if(item.prize_name !== 'Last赏') totalRegularRemain += item.remain;
+            });
+
+            Object.keys(summary).sort((a,b) => a === 'Last赏' ? 1 : b === 'Last赏' ? -1 : a.localeCompare(b)).forEach(prizeName => {
+                const r = summary[prizeName].remain;
+                const t = summary[prizeName].total;
+                const isABC = prizeName.startsWith('A') || prizeName.startsWith('B') || prizeName.startsWith('C');
+                
+                let extraClass = '';
+                if(r === 0) extraClass += ' item-sold-out';
+                if(isABC) extraClass += ' tier-abc';
+                if(prizeName === 'Last赏') extraClass += ' tier-last';
+
+                const prob = (totalRegularRemain > 0 && prizeName !== 'Last赏') ? ((r / totalRegularRemain) * 100).toFixed(2) : 0;
+                const probText = prizeName !== 'Last赏' ? `概率: ${prob}%` : '打穿即贈';
+
+                const card = document.createElement('div');
+                card.className = `prize-grid-item${extraClass}`;
+                card.innerHTML = `
+                    <div class="item-image-container">
+                        <img src="img/${prizeName}.jpg" alt="${prizeName}" onerror="this.src='img/banner.jpg'">
+                    </div>
+                    <div class="item-details">
+                        <p class="item-prize-name">${prizeName}</p>
+                        <p class="item-counts"><b>${r}</b> / ${t}</p>
+                        <p class="item-probability">${probText}</p>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function renderControlPanel() {
+            const area = document.getElementById('action-area');
+            const status = document.getElementById('status-text');
+            let currentHtml = ''; 
+            
+            if (isVipMode) {
+                status.innerText = `👑 私人包厢 (余 ${totalRegularRemain} 张)`;
+                if (totalRegularRemain > 0) {
+                    currentHtml += `
+                        <div class="input-group">
+                            <input type="number" id="ticket-input" placeholder="撕几号?(1-${totalRegularRemain})" min="1" max="${totalRegularRemain}">
+                            <button class="btn btn-blue" style="margin:0;" onclick="handleVipSpecificDraw()">🎯 选号</button>
+                        </div>
+                        <button class="btn" onclick="drawAction('random')">🎲 随机单抽</button>
+                        <button class="btn btn-orange" onclick="buyBoxAction()">📦 霸气抱盒 (全包)</button>
+                    `;
+                } else {
+                    currentHtml += `<button class="btn btn-green" onclick="resetVipBox()">📦 重新开一箱私人盲盒</button>`;
+                }
+                currentHtml += `<button class="btn btn-gray" style="margin-top:10px; font-size:15px;" onclick="exitVipMode()">🚪 离开包厢返回大厅</button>`;
+            } else {
+                const q = gameState.queue || [];
+                const now = Date.now();
+                const timeElapsed = now - (gameState.turn_start_time || now);
+                const isTimeout = timeElapsed > TIME_LIMIT_MS;
+                const timeLeftSec = Math.max(0, Math.floor((TIME_LIMIT_MS - timeElapsed) / 1000));
+
+                if (totalRegularRemain === 0) {
+                    status.innerText = "箱子已经被抽空啦！";
+                    currentHtml = `<button class="btn btn-green" onclick="restockBox()">📦 拆新的一箱</button>`;
+                } else if (!gameState.current_player) {
+                    status.innerText = "机台空闲中，随时上机！";
+                    const myIndex = q.findIndex(user => user.id === myUserId);
+                    if (myIndex !== -1) {
+                         status.innerText = "等待叫号中...";
+                         // ✨ 修复 2：增加了红色的“退出排队”按钮
+                         currentHtml = `
+                            <button class="btn btn-gray" disabled>⏳ 乖乖排队中 (前面还有 ${myIndex} 人)</button>
+                            <button class="btn" style="background:#ff5252;" onclick="leaveQueue()">🚪 取消排队</button>
+                         `;
+                    } else {
+                         currentHtml = `
+                            <button class="btn" onclick="joinQueue()">🙋‍♀️ 上机排队 (联机大厅)</button>
+                            <button class="btn btn-vip" onclick="enterVipMode()">👑 VIP包厢 (单机爽抽不排队)</button>
+                         `;
+                    }
+                } else if (gameState.current_player === myUserId) {
+                    status.innerText = `你的回合！(剩 ${gameState.draws_left} 抽，余时 ${timeLeftSec}秒)`;
+                    currentHtml = `
+                        <div class="input-group">
+                            <input type="number" id="ticket-input" placeholder="撕几号?(1-${totalRegularRemain})" min="1" max="${totalRegularRemain}">
+                            <button class="btn btn-blue" style="margin:0;" onclick="drawAction('specific')">🎯 选号</button>
+                        </div>
+                        <button class="btn" onclick="drawAction('random')">🎲 随机盲抽</button>
+                    `;
+                    if (gameState.draws_left >= totalRegularRemain) {
+                        currentHtml += `<button class="btn btn-orange" onclick="buyBoxAction()">📦 包车抱盒 (全包)</button>`;
+                    }
+                    currentHtml += `<button class="btn btn-gray" style="margin-top:10px; font-size:15px;" onclick="passTurn()">🏃 放弃次数让座</button>`;
+                } else {
+                    const myIndex = q.findIndex(user => user.id === myUserId);
+                    if (isTimeout) {
+                        status.innerText = "机台上的人睡着了...";
+                        currentHtml = `<button class="btn btn-red" onclick="passTurn()">👢 强制清退并过号</button>`;
+                    } else {
+                        status.innerText = `Ta人正在奋战... (Ta剩 ${gameState.draws_left} 抽)`;
+                        if (myIndex !== -1) {
+                            // ✨ 修复 2：增加了红色的“退出排队”按钮
+                            currentHtml = `
+                                <button class="btn btn-gray" disabled>⏳ 队伍中，前面还有 ${myIndex} 人</button>
+                                <button class="btn" style="background:#ff5252;" onclick="leaveQueue()">🚪 取消排队</button>
+                            `;
+                        } else {
+                            currentHtml = `
+                                <button class="btn" onclick="joinQueue()">🙋‍♀️ 加入排队 (联机大厅)</button>
+                                <button class="btn btn-vip" onclick="enterVipMode()">👑 VIP包厢 (单机爽抽不排队)</button>
+                            `;
+                        }
+                    }
+                }
+            }
+
+            if (window.lastActionHtml !== currentHtml) {
+                area.innerHTML = currentHtml;
+                window.lastActionHtml = currentHtml;
+            }
+        }
+
+        async function enterVipMode() {
+            if(!confirm("👑 確定进入VIP私人包厢吗？\n\n这会切断联机网络，您拥有独立整箱，且操作不影响大厅其他群友。确定进入？")) return;
+            
+            // ✨ 极其贴心的细节：如果你在排队时进了VIP包厢，系统悄悄把你从大厅队伍里移出
+            if (gameState.current_player === myUserId) {
+                db.from('game_state').select('*').eq('id', 1).single().then(({data}) => {
+                    let q = data.queue || [];
+                    let next = q.shift();
+                    db.from('game_state').update({ current_player: next?next.id:null, draws_left: next?next.draws:0, queue: q, turn_start_time: next?Date.now():0 }).eq('id', 1).then();
+                });
+            } else {
+                db.from('game_state').select('*').eq('id', 1).single().then(({data}) => {
+                    let q = data.queue || [];
+                    let idx = q.findIndex(u => u.id === myUserId);
+                    if (idx !== -1) { q.splice(idx, 1); db.from('game_state').update({ queue: q }).eq('id', 1).then(); }
+                });
+            }
+
+            isVipMode = true;
+            document.getElementById('vip-badge').style.display = 'inline-block';
+            supabase.removeAllChannels(); 
+            resetVipBox();
+            alert("👑 欢迎来到 VIP 私人包厢！尽情爽抽吧！");
+        }
+
+        function resetVipBox() {
+            prizesData = prizesData.map(p => ({...p, remain: p.total}));
+            myHarvest = [];
+            updateUI();
+        }
+
+        async function exitVipMode() {
+            if(!confirm("🚪 確定离开VIP包厢并回到联机大厅吗？\n\n注意：您在VIP包厢内的单机抽卡记录将无法保留。确定离开吗？")) return;
+            isVipMode = false;
+            document.getElementById('vip-badge').style.display = 'none';
+            myHarvest = [];
+            setupRealtime(); 
+            showModal('loading-modal');
+            await fetchData();
+            closeModal();
+        }
+
+        function handleVipSpecificDraw() {
+            const ticketNo = document.getElementById('ticket-input').value;
+             if (!ticketNo || ticketNo < 1 || ticketNo > totalRegularRemain) {
+                 alert(`请输入 1 到 ${totalRegularRemain} 之间的有效票号哦！`);
+                 return;
+             }
+             drawAction('specific');
+        }
+
+        function selectStyleChoice(styleRowId, styleName) {
+            closeModal(); 
+            executeDrawUpdate(null, styleRowId, styleName, false); 
+        }
+
+        async function restockBox() {
+            if(!confirm("確定要重新上货开一箱吗？")) return;
+            showModal('loading-modal');
+            let updates = prizesData.map(p => db.from('prizes').update({remain: p.total}).eq('id', p.id));
+            updates.push(db.from('game_state').update({ current_player: null, draws_left: 0, queue: [], turn_start_time: 0 }).eq('id', 1));
+            await Promise.all(updates);
+            closeModal();
+            alert("🔄 新的一箱已准备就绪！");
+        }
+
+        async function joinQueue() {
+            if (isProcessing) return;
+            isProcessing = true;
+            showModal('loading-modal');
+            const { data: freshState } = await db.from('game_state').select('*').eq('id', 1).single();
+            let q = freshState.queue || [];
+            const draws = Math.floor(Math.random() * 18) + 3; 
+
+            if (!freshState.current_player) {
+                await db.from('game_state').update({ current_player: myUserId, draws_left: draws, turn_start_time: Date.now() }).eq('id', 1);
+            } else {
+                q.push({ id: myUserId, draws: draws });
+                await db.from('game_state').update({ queue: q }).eq('id', 1);
+            }
+            closeModal();
+            isProcessing = false;
+        }
+
+        // ✨ 修复 2：新增的退出排队逻辑
+        async function leaveQueue() {
+            if (isProcessing) return;
+            isProcessing = true;
+            showModal('loading-modal');
+            const { data: freshState } = await db.from('game_state').select('*').eq('id', 1).single();
+            let q = freshState.queue || [];
+            const myIndex = q.findIndex(user => user.id === myUserId);
+            
+            if (myIndex !== -1) {
+                q.splice(myIndex, 1); // 从队伍中把自己的名字划掉
+                await db.from('game_state').update({ queue: q }).eq('id', 1);
+            }
+            closeModal();
+            isProcessing = false;
+        }
+
+        async function passTurn() {
+            if (isProcessing) return;
+            isProcessing = true;
+            showModal('loading-modal');
+            const { data: freshState } = await db.from('game_state').select('*').eq('id', 1).single();
+            let q = freshState.queue || [];
+            let nextPlayer = null, nextDraws = 0, nextTime = 0;
+            
+            if (q.length > 0) {
+                let next = q.shift();
+                nextPlayer = next.id; nextDraws = next.draws; nextTime = Date.now();
+            }
+            await db.from('game_state').update({ current_player: nextPlayer, draws_left: nextDraws, queue: q, turn_start_time: nextTime }).eq('id', 1);
+            closeModal();
+            isProcessing = false;
+        }
+
+        async function drawAction(type) {
+            if (isProcessing || totalRegularRemain <= 0) return;
+            
+            if (type === 'specific' && !isVipMode) {
+                const val = document.getElementById('ticket-input').value;
+                if (!val || val < 1 || val > totalRegularRemain) {
+                    alert(`请输入 1 到 ${totalRegularRemain} 之间的有效票号哦！`);
+                    return;
+                }
+            }
+            isProcessing = true;
+
+            const regularPrizes = prizesData.filter(p => p.prize_name !== 'Last赏' && p.remain > 0);
+            let randomNum = Math.floor(Math.random() * totalRegularRemain);
+            let winnerItem = null;
+            for (let p of regularPrizes) {
+                if (randomNum < p.remain) { winnerItem = p; break; }
+                randomNum -= p.remain;
+            }
+
+            let styleName = winnerItem.style ? winnerItem.style : '标准款';
+
+            if (winnerItem.play_rule === 'choice') {
+                const choices = regularPrizes.filter(p => p.prize_name === winnerItem.prize_name);
+                showChoiceModal(winnerItem, choices); 
+                return; 
+            }
+
+            executeDrawUpdate(winnerItem, winnerItem.id, styleName, type);
+        }
+
+        async function executeDrawUpdate(winnerItemDirect, styleRowId, styleName, type) {
+            const winnerItem = winnerItemDirect || prizesData.find(p => p.id === styleRowId);
+            const isLastDraw = (totalRegularRemain === 1);
+            
+            const targetPrize = prizesData.find(p => p.id === styleRowId);
+            const lastPrize = prizesData.find(p => p.prize_name === 'Last赏');
+            
+            targetPrize.remain -= 1;
+            if (isLastDraw && lastPrize) lastPrize.remain = 0;
+            
+            myHarvest.push(`${winnerItem.prize_name} - ${styleName}`);
+            if(isLastDraw) myHarvest.push(`Last赏 - 恭喜截胡！`);
+
+            if (!isVipMode) {
+                showModal('loading-modal');
+                let updates = [];
+                updates.push(db.from('prizes').update({ remain: targetPrize.remain }).eq('id', styleRowId));
+                if (isLastDraw && lastPrize) updates.push(db.from('prizes').update({ remain: 0 }).eq('id', lastPrize.id));
+
+                const { data: freshState } = await db.from('game_state').select('*').eq('id', 1).single();
+                let newDrawsLeft = freshState.draws_left - 1;
+                let q = freshState.queue || [];
+                let nextPlayer = freshState.current_player;
+                let nextTime = Date.now(); 
+
+                if (newDrawsLeft <= 0 || isLastDraw) {
+                    if (q.length > 0) {
+                        let next = q.shift();
+                        nextPlayer = next.id; newDrawsLeft = next.draws;
+                    } else {
+                        nextPlayer = null; newDrawsLeft = 0; nextTime = 0;
+                    }
+                }
+                updates.push(db.from('game_state').update({ current_player: nextPlayer, draws_left: newDrawsLeft, queue: q, turn_start_time: nextTime }).eq('id', 1));
+                await Promise.all(updates);
+                closeModal(); 
+            } else {
+                renderHarvest();
+                updateUI();
+            }
+
+            const inputElement = document.getElementById('ticket-input');
+            if(inputElement) inputElement.value = '';
+
+            showCongratModal(winnerItem, styleName, type, isLastDraw); 
+            isProcessing = false;
+        }
+
+        async function buyBoxAction() {
+            if(!confirm("確定老板要霸气包车，抱走剩下的所有赏吗？\n\n注意：Last赏会自动截胡！")) return;
+            isProcessing = true;
+
+            const remainingPrizes = prizesData.filter(p => p.prize_name !== 'Last赏' && p.remain > 0);
+            let updates = [];
+            let harvestTexts = [];
+            
+            remainingPrizes.forEach(p => {
+                for(let i=0; i<p.remain; i++) harvestTexts.push(`${p.prize_name} - ${p.style||'标准款'}`);
+                p.remain = 0; 
+                if(!isVipMode) updates.push(db.from('prizes').update({remain: 0}).eq('id', p.id));
+            });
+            
+            const lastPrize = prizesData.find(p => p.prize_name === 'Last赏');
+            if (lastPrize && lastPrize.remain > 0) {
+                harvestTexts.push(`Last赏 - 包车截胡！`);
+                lastPrize.remain = 0; 
+                if(!isVipMode) updates.push(db.from('prizes').update({remain: 0}).eq('id', lastPrize.id));
+            }
+
+            myHarvest.push(...harvestTexts);
+
+            if (!isVipMode) {
+                showModal('loading-modal');
+                const { data: freshState } = await db.from('game_state').select('*').eq('id', 1).single();
+                let q = freshState.queue || [];
+                if (q.length > 0) {
+                    let next = q.shift();
+                    updates.push(db.from('game_state').update({ current_player: next.id, draws_left: next.draws, queue: q, turn_start_time: Date.now() }).eq('id', 1));
+                } else {
+                    updates.push(db.from('game_state').update({ current_player: null, draws_left: 0, queue: q, turn_start_time: 0 }).eq('id', 1));
+                }
+                await Promise.all(updates);
+                closeModal(); 
+            } else {
+                renderHarvest();
+                updateUI();
+            }
+            
+            triggerConfetti(); 
+            alert(`👑 成功抱盒大丰收！您获得 ${harvestTexts.length} 件宝物！`);
+            isProcessing = false;
+        }
+
+        setupRealtime();
+        fetchData();
+    </script>
+</body>
+</html>
